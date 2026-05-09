@@ -11,4 +11,5 @@ async function createNotification({ userId, ticketId, type, message }) {
 }
 
 module.exports = { createNotification };
-
+const { checkSLABreach } = require("../services/sla.service");
+const updatedTicket = checkSLABreach(ticket);

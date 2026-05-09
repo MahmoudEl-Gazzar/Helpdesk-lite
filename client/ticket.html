@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HelpDesk Lite - Ticket</title>
+    <link rel="stylesheet" href="/assets/css/styles.css" />
+  </head>
+  <body>
+    <div id="topbar"></div>
+
+    <main class="page">
+      <div class="container">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h1 class="title" id="hdrTitle">Ticket</h1>
+              <p class="subtitle" id="hdrSub">Loading...</p>
+            </div>
+            <a class="btn" href="/tickets.html">Back</a>
+          </div>
+
+          <div class="grid cols-2">
+            <div class="card" style="box-shadow:none; background: var(--panel2);">
+              <div class="card-header">
+                <h2 class="title" style="font-size:16px; margin:0;">Details</h2>
+              </div>
+              <div id="details" class="muted"></div>
+            </div>
+
+            <div class="card" style="box-shadow:none; background: var(--panel2);">
+              <div class="card-header">
+                <h2 class="title" style="font-size:16px; margin:0;">Actions</h2>
+              </div>
+
+              <div id="actions">
+                <div class="muted">You may not have permissions to update this ticket.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+          <div class="card" style="box-shadow:none; background: var(--panel2);">
+            <div class="card-header">
+              <h2 class="title" style="font-size:16px; margin:0;">Activity</h2>
+            </div>
+            <div id="events" class="muted"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <script type="module">
+      import { api } from '/assets/js/api.js';
+      import { mountTopbar } from '/assets/js/layout.js';
+      import { showToast, pillForPriority, pillForStatus, fmtDate } from '/assets/js/ui.js';
+
+      const me = await mountTopbar('tickets');
+
+      const url = new URL(window.location.href);
+      const id = Number(url.searchParams.get('id'));
+      if (!id) window.location.href = '/tickets.html';
+
+      const hdrTitle = document.getElementById('hdrTitle');
+      const hdrSub = document.getElementById('hdrSub');
+      const details = document.getElementById('details');
+      const actions = document.getElementById('actions');
+      const events = document.getElementById('events');
+
+      function esc(v) {
+        return String(v || '')
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;')
+          .replaceAll("'", '&#039;');
+      }
+
+      async function load() {
+        const data = await api(`/api/tickets/${id}`);
+        const t = data.ticket;
+        hdrTitle.textContent = `#${t.Id} — ${t.Title}`;
+        hdrSub.textContent = `${t.CategoryName} • created by ${t.CreatedByName} • ${fmtDate(t.CreatedAt)}`;
+
+        details.innerHTML = `
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <span class="${pillForPriority(t.Priority)}">Priority: ${esc(t.Priority)}</span>
+            <span class="${pillForStatus(t.Status)}">Status: ${esc(t.Status)}</span>
+            <span class="pill">Assigned: ${esc(t.AssignedToName || '—')}</span>
+          </div>
+          <div style="white-space:pre-wrap; line-height:1.45;">${esc(t.Description)}</div>
+          <div class="spacer"></div>
+          <div class="muted">Updated: ${fmtDate(t.UpdatedAt)}</div>
+        `;
+
+        const ev = data.events || [];
+        events.innerHTML = ev.length
+          ? `<div>${ev
+              .map(
+                (e) =>
+                  `<div style="padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.06);">
+                    <div><b>${esc(e.EventType)}</b> — ${esc(e.ActorName)} <span class="muted">(${fmtDate(e.CreatedAt)})</span></div>
+                    ${e.FromValue || e.ToValue ? `<div class="muted">${esc(e.FromValue || '')} → ${esc(e.ToValue || '')}</div>` : ''}
+                  </div>`
+              )
+              .join('')}</div>`
+          : '<div class="muted">No events.</div>';
+
+        renderActions(t);
+      }
+
+      async function renderActions(t) {
+        const canStatus = me.role === 'manager' || (me.role === 'agent' && t.AssignedToId === me.id);
+        const canAssign = me.role === 'manager';
+
+        const statusHtml = canStatus
+          ? `
+            <div>
+              <label for="status">Update status</label>
+              <div class="row two">
+                <select id="status">
+                  ${['Open','In Progress','Resolved','Closed'].map((s) => `<option ${s === t.Status ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+                <button class="btn primary" id="btnStatus">Save</button>
+              </div>
+            </div>
+          `
+          : '';
+
+        const assignHtml = canAssign
+          ? `
+            <div class="spacer"></div>
+            <div>
+              <label for="assignee">Assign to agent</label>
+              <div class="row two">
+                <select id="assignee"></select>
+                <button class="btn" id="btnAssign">Assign</button>
+              </div>
+            </div>
+          `
+          : '';
+
+        actions.innerHTML = statusHtml || assignHtml ? `${statusHtml}${assignHtml}` : `<div class="muted">No actions available.</div>`;
+
+        if (canStatus) {
+          document.getElementById('btnStatus').addEventListener('click', async () => {
+            try {
+              const status = document.getElementById('status').value;
+              await api(`/api/tickets/${id}/status`, { method: 'PATCH', body: { status } });
+              showToast('Status updated');
+              await load();
+            } catch (err) {
+              showToast(err.message || 'Failed to update status');
+            }
+          });
+        }
+
+        if (canAssign) {
+          const sel = document.getElementById('assignee');
+          const users = await api('/api/users?role=agent');
+          const agents = users.users || [];
+          sel.innerHTML =
+            `<option value="">Unassigned</option>` +
+            agents.map((a) => `<option value="${a.Id}" ${a.Id === t.AssignedToId ? 'selected' : ''}>${esc(a.FullName)}</option>`).join('');
+
+          document.getElementById('btnAssign').addEventListener('click', async () => {
+            try {
+              const assignedToId = sel.value ? Number(sel.value) : null;
+              await api(`/api/tickets/${id}/assign`, { method: 'PATCH', body: { assignedToId } });
+              showToast('Assignment updated');
+              await load();
+            } catch (err) {
+              showToast(err.message || 'Failed to assign');
+            }
+          });
+        }
+      }
+
+      try {
+        await load();
+      } catch (err) {
+        showToast(err.message || 'Failed to load ticket');
+      }
+    </script>
+  </body>
+</html>
+

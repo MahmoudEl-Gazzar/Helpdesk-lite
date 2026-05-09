@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HelpDesk Lite - Dashboard</title>
+    <link rel="stylesheet" href="/assets/css/styles.css" />
+  </head>
+  <body>
+    <div id="topbar"></div>
+
+    <main class="page">
+      <div class="container">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h1 class="title">Dashboard</h1>
+              <p class="subtitle">Ticket overview and workload.</p>
+            </div>
+          </div>
+
+          <div class="grid cols-3" id="cards"></div>
+          <div class="spacer"></div>
+          <div class="grid cols-2">
+            <div class="card" style="box-shadow:none; background: var(--panel2);">
+              <div class="card-header">
+                <h2 class="title" style="font-size:16px; margin:0;">By category</h2>
+              </div>
+              <div id="byCategory" class="muted"></div>
+            </div>
+            <div class="card" style="box-shadow:none; background: var(--panel2);" id="workloadCard">
+              <div class="card-header">
+                <h2 class="title" style="font-size:16px; margin:0;">Agent workload</h2>
+                <span class="badge">manager only</span>
+              </div>
+              <div id="workload" class="muted"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <script type="module">
+      import { api } from '/assets/js/api.js';
+      import { mountTopbar } from '/assets/js/layout.js';
+      import { showToast } from '/assets/js/ui.js';
+
+      const me = await mountTopbar('dashboard');
+
+      const cards = document.getElementById('cards');
+      const byCategory = document.getElementById('byCategory');
+      const workloadCard = document.getElementById('workloadCard');
+      const workload = document.getElementById('workload');
+
+      try {
+        const data = await api('/api/dashboard/summary');
+
+        const statusCounts = Object.fromEntries((data.byStatus || []).map((x) => [x.Status, x.Count]));
+        const rows = [
+          { label: 'Open', value: statusCounts['Open'] || 0 },
+          { label: 'In Progress', value: statusCounts['In Progress'] || 0 },
+          { label: 'Resolved', value: statusCounts['Resolved'] || 0 },
+          { label: 'Closed', value: statusCounts['Closed'] || 0 }
+        ];
+
+        cards.innerHTML = rows
+          .map(
+            (r) => `
+              <div class="card" style="box-shadow:none; background: var(--panel2);">
+                <div class="muted" style="font-weight:700; letter-spacing:.2px;">${r.label}</div>
+                <div style="font-size:34px; font-weight:900; margin-top:6px;">${r.value}</div>
+              </div>
+            `
+          )
+          .join('');
+
+        const cat = data.byCategory || [];
+        byCategory.innerHTML = cat.length
+          ? `<div>${cat.map((x) => `<div style="display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06);"><span>${x.Category}</span><b>${x.Count}</b></div>`).join('')}</div>`
+          : '<div class="muted">No data.</div>';
+
+        if (me.role !== 'manager') {
+          workloadCard.style.display = 'none';
+        } else {
+          const w = data.workload || [];
+          workload.innerHTML = w.length
+            ? `<div>${w.map((x) => `<div style="display:flex; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06);"><span>${x.FullName}</span><b>${x.AssignedOpen}</b></div>`).join('')}</div>`
+            : '<div class="muted">No agents found.</div>';
+        }
+      } catch (err) {
+        showToast(err.message || 'Failed to load dashboard');
+      }
+    </script>
+  </body>
+</html>
+

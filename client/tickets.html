@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HelpDesk Lite - Tickets</title>
+    <link rel="stylesheet" href="/assets/css/styles.css" />
+  </head>
+  <body>
+    <div id="topbar"></div>
+
+    <main class="page">
+      <div class="container">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h1 class="title">Tickets</h1>
+              <p class="subtitle">Filter by status or category, then open a ticket to view details.</p>
+            </div>
+          </div>
+
+          <div class="row three">
+            <div>
+              <label for="status">Status</label>
+              <select id="status">
+                <option value="">All</option>
+                <option>Open</option>
+                <option>In Progress</option>
+                <option>Resolved</option>
+                <option>Closed</option>
+              </select>
+            </div>
+            <div>
+              <label for="categoryId">Category</label>
+              <select id="categoryId">
+                <option value="">All</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:end; gap:10px;">
+              <button class="btn primary" id="btnApply" style="width:100%;">Apply</button>
+              <a class="btn" href="/ticket-new.html" style="white-space:nowrap;">New</a>
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <table class="table" id="table">
+            <thead>
+              <tr>
+                <th style="width:90px;">ID</th>
+                <th>Title</th>
+                <th>Category</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Assigned</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <script type="module">
+      import { api } from '/assets/js/api.js';
+      import { mountTopbar } from '/assets/js/layout.js';
+      import { showToast, pillForPriority, pillForStatus, fmtDate } from '/assets/js/ui.js';
+
+      await mountTopbar('tickets');
+
+      const selStatus = document.getElementById('status');
+      const selCategory = document.getElementById('categoryId');
+      const tbody = document.getElementById('tbody');
+      const btnApply = document.getElementById('btnApply');
+
+      async function loadCategories() {
+        const data = await api('/api/tickets/meta/categories');
+        for (const c of data.categories) {
+          const opt = document.createElement('option');
+          opt.value = c.Id;
+          opt.textContent = c.Name;
+          selCategory.appendChild(opt);
+        }
+      }
+
+      function qs() {
+        const params = new URLSearchParams();
+        if (selStatus.value) params.set('status', selStatus.value);
+        if (selCategory.value) params.set('categoryId', selCategory.value);
+        const s = params.toString();
+        return s ? `?${s}` : '';
+      }
+
+      async function loadTickets() {
+        const data = await api(`/api/tickets${qs()}`);
+        const tickets = data.tickets || [];
+        tbody.innerHTML = tickets
+          .map(
+            (t) => `
+              <tr>
+                <td><a class="btn" style="padding:6px 10px; border-radius:10px;" href="/ticket.html?id=${t.Id}">#${t.Id}</a></td>
+                <td>${escapeHtml(t.Title)}</td>
+                <td>${escapeHtml(t.CategoryName || '')}</td>
+                <td><span class="${pillForPriority(t.Priority)}">${t.Priority}</span></td>
+                <td><span class="${pillForStatus(t.Status)}">${t.Status}</span></td>
+                <td class="muted">${escapeHtml(t.AssignedToName || '—')}</td>
+                <td class="muted">${fmtDate(t.UpdatedAt)}</td>
+              </tr>
+            `
+          )
+          .join('');
+
+        if (!tickets.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="muted">No tickets found.</td></tr>`;
+        }
+      }
+
+      function escapeHtml(v) {
+        return String(v || '')
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;')
+          .replaceAll("'", '&#039;');
+      }
+
+      btnApply.addEventListener('click', async () => {
+        btnApply.disabled = true;
+        try {
+          await loadTickets();
+        } catch (err) {
+          showToast(err.message || 'Failed to load tickets');
+        } finally {
+          btnApply.disabled = false;
+        }
+      });
+
+      try {
+        await loadCategories();
+        await loadTickets();
+      } catch (err) {
+        showToast(err.message || 'Failed to initialize');
+      }
+    </script>
+  </body>
+</html>
+

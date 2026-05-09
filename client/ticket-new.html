@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HelpDesk Lite - New Ticket</title>
+    <link rel="stylesheet" href="/assets/css/styles.css" />
+  </head>
+  <body>
+    <div id="topbar"></div>
+
+    <main class="page">
+      <div class="container">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h1 class="title">Create ticket</h1>
+              <p class="subtitle">Submit a request and track progress.</p>
+            </div>
+          </div>
+
+          <form id="form">
+            <label for="title">Title</label>
+            <input id="title" required minlength="3" maxlength="200" placeholder="Short summary of the issue" />
+
+            <label for="description">Description</label>
+            <textarea id="description" required minlength="5" placeholder="Describe the problem and steps to reproduce..."></textarea>
+
+            <div class="row two">
+              <div>
+                <label for="categoryId">Category</label>
+                <select id="categoryId" required></select>
+              </div>
+              <div>
+                <label for="priority">Priority</label>
+                <select id="priority" required>
+                  <option>Low</option>
+                  <option selected>Medium</option>
+                  <option>High</option>
+                  <option>Urgent</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="spacer"></div>
+            <button class="btn primary" type="submit" id="btnSubmit">Create</button>
+            <a class="btn" href="/tickets.html">Cancel</a>
+          </form>
+        </div>
+      </div>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <script type="module">
+      import { api } from '/assets/js/api.js';
+      import { mountTopbar } from '/assets/js/layout.js';
+      import { showToast } from '/assets/js/ui.js';
+
+      await mountTopbar('new');
+
+      const selCategory = document.getElementById('categoryId');
+      const form = document.getElementById('form');
+      const btn = document.getElementById('btnSubmit');
+
+      async function loadCategories() {
+        const data = await api('/api/tickets/meta/categories');
+        selCategory.innerHTML = data.categories
+          .map((c) => `<option value="${c.Id}">${c.Name}</option>`)
+          .join('');
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        btn.disabled = true;
+        try {
+          const title = document.getElementById('title').value.trim();
+          const description = document.getElementById('description').value.trim();
+          const categoryId = Number(selCategory.value);
+          const priority = document.getElementById('priority').value;
+          const created = await api('/api/tickets', {
+            method: 'POST',
+            body: { title, description, categoryId, priority }
+          });
+          window.location.href = `/ticket.html?id=${created.id}`;
+        } catch (err) {
+          showToast(err.message || 'Failed to create ticket');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      try {
+        await loadCategories();
+      } catch (err) {
+        showToast(err.message || 'Failed to load categories');
+      }
+    </script>
+  </body>
+</html>
+

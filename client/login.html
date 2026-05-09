@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HelpDesk Lite - Login</title>
+    <link rel="stylesheet" href="/assets/css/styles.css" />
+  </head>
+  <body>
+    <div class="login-wrap">
+      <div class="card login-card">
+        <div class="card-header">
+          <div>
+            <h1 class="title">HelpDesk Lite</h1>
+            <p class="subtitle">Sign in to submit and manage tickets.</p>
+          </div>
+          <span class="badge">MVP</span>
+        </div>
+
+        <form id="form">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="username" placeholder="you@company.com" required />
+
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="current-password" required />
+
+          <div class="spacer"></div>
+          <button class="btn primary" type="submit" id="btnLogin">Login</button>
+          <div class="spacer"></div>
+          <div class="muted">
+            Demo users are created via seed script:
+            <div class="spacer"></div>
+            <div>
+              <div><b>employee@company.com</b> / Employee123!</div>
+              <div><b>agent@company.com</b> / Agent123!</div>
+              <div><b>manager@company.com</b> / Manager123!</div>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script type="module">
+      import { api } from '/assets/js/api.js';
+      import { showToast } from '/assets/js/ui.js';
+
+      const form = document.getElementById('form');
+      const btn = document.getElementById('btnLogin');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        btn.disabled = true;
+        try {
+          const email = document.getElementById('email').value.trim();
+          const password = document.getElementById('password').value;
+          await api('/api/auth/login', { method: 'POST', body: { email, password } });
+          window.location.href = '/dashboard.html';
+        } catch (err) {
+          showToast(err.message || 'Login failed');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>
+

@@ -6,7 +6,7 @@ const { validateBody } = require('../middleware/validate');
 const { all, get, run, transaction } = require('../config/db');
 const { HttpError } = require('../utils/errors');
 const { createNotification } = require('../services/notification.service');
-
+const { checkSLABreach } = require("../services/sla.service");
 const router = express.Router();
 
 function buildWhereForList(user, filters) {
@@ -37,6 +37,11 @@ function buildWhereForList(user, filters) {
 }
 
 router.get('/meta/categories', requireAuth, async (_req, res, next) => {
+  const ticket = await getTicketById(req.params.id);
+
+  const updatedTicket = checkSLABreach(ticket);
+
+  res.json(updatedTicket);
   try {
     const categories = all(`SELECT Id, Name FROM Categories ORDER BY Name ASC;`);
     res.json({ ok: true, categories });
@@ -100,7 +105,7 @@ router.get('/:id', requireAuth, async (req, res, next) => {
       [id]
     );
     if (!ticket) throw new HttpError(404, 'Ticket not found');
-
+    const updatedTicket = checkSLABreach(ticket);
     // RBAC visibility
     if (req.user.role === 'employee' && ticket.CreatedById !== req.user.id) throw new HttpError(403, 'Forbidden');
     if (req.user.role === 'agent' && ticket.AssignedToId !== req.user.id) throw new HttpError(403, 'Forbidden');
